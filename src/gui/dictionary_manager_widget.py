@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
 """
 字典管理组件
-用于管理弱口令字典
+用于管理弱口令字典 - 支持数据库存储和动态选择
 """
 
 from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QListWidget, 
                             QListWidgetItem, QPushButton, QLabel, QCheckBox,
-                            QMessageBox, QFileDialog)
+                            QMessageBox, QFileDialog, QInputDialog, QTextEdit,
+                            QSplitter, QGroupBox, QTableWidget, QTableWidgetItem,
+                            QHeaderView)
 from PyQt5.QtCore import Qt, pyqtSignal
 from PyQt5.QtGui import QFont
 
@@ -20,65 +22,146 @@ class DictionaryManagerWidget(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.dict_manager = DictionaryManager()
+        self.selected_dict_ids = []  # 存储选中的字典ID
         self.init_ui()
         self.load_dictionaries()
         
     def init_ui(self):
         """初始化界面"""
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(5, 5, 5, 5)
+        main_layout = QVBoxLayout(self)
+        main_layout.setContentsMargins(5, 5, 5, 5)
         
-        # 字典列表
+        # 创建分割器
+        splitter = QSplitter(Qt.Horizontal)
+        main_layout.addWidget(splitter)
+        
+        # 左侧：字典选择区域
+        dict_group = QGroupBox("字典选择")
+        dict_layout = QVBoxLayout(dict_group)
+        
         self.dict_list = QListWidget()
-        self.dict_list.setMaximumHeight(120)
-        layout.addWidget(self.dict_list)
+        self.dict_list.setMaximumHeight(150)
+        self.dict_list.itemChanged.connect(self.on_item_changed)
+        dict_layout.addWidget(self.dict_list)
         
         # 控制按钮
         button_layout = QHBoxLayout()
         
-        # 导入字典
-        import_btn = QPushButton("导入")
-        import_btn.clicked.connect(self.import_dictionary)
-        button_layout.addWidget(import_btn)
+        self.import_btn = QPushButton("导入字典")
+        self.import_btn.clicked.connect(self.import_dictionary)
+        button_layout.addWidget(self.import_btn)
         
-        # 刷新列表
-        refresh_btn = QPushButton("刷新")
-        refresh_btn.clicked.connect(self.load_dictionaries)
-        button_layout.addWidget(refresh_btn)
+        self.delete_btn = QPushButton("删除字典")
+        self.delete_btn.clicked.connect(self.delete_dictionary)
+        button_layout.addWidget(self.delete_btn)
         
-        layout.addLayout(button_layout)
+        self.refresh_btn = QPushButton("刷新")
+        self.refresh_btn.clicked.connect(self.load_dictionaries)
+        button_layout.addWidget(self.refresh_btn)
+        
+        dict_layout.addLayout(button_layout)
         
         # 统计信息
         self.stats_label = QLabel()
-        self.stats_label.setStyleSheet("color: gray; font-size: 11px;")
-        layout.addWidget(self.stats_label)
+        self.stats_label.setStyleSheet("color: #666; font-size: 11px; padding: 5px;")
+        dict_layout.addWidget(self.stats_label)
+        
+        splitter.addWidget(dict_group)
+        
+        # 右侧：字典内容预览
+        preview_group = QGroupBox("字典内容预览")
+        preview_layout = QVBoxLayout(preview_group)
+        
+        self.preview_table = QTableWidget()
+        self.preview_table.setColumnCount(2)
+        self.preview_table.setHorizontalHeaderLabels(["用户名", "密码"])
+        self.preview_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.preview_table.setMaximumHeight(150)
+        self.preview_table.setAlternatingRowColors(True)
+        preview_layout.addWidget(self.preview_table)
+        
+        splitter.addWidget(preview_group)
+        
+        # 设置分割器比例
+        splitter.setStretchFactor(0, 1)
+        splitter.setStretchFactor(1, 1)
         
         self.update_stats()
         
     def load_dictionaries(self):
         """加载字典列表"""
         self.dict_list.clear()
+        self.selected_dict_ids.clear()
         
         dictionaries = self.dict_manager.get_dictionary_list()
         for dict_info in dictionaries:
             item = QListWidgetItem()
             
             # 创建复选框
-            checkbox = QCheckBox(f"{dict_info['name']} ({dict_info['word_count']}条)")
+            dict_name = dict_info['name']
+            word_count = dict_info['word_count']
+            dict_type = dict_info['type']
+            
+            type_indicator = "🏠" if dict_type == "builtin" else ("📁" if dict_type == "file" else "✏️")
+            checkbox = QCheckBox(f"{type_indicator} {dict_name} ({word_count}条)")
             checkbox.setChecked(dict_info['is_active'])
-            checkbox.stateChanged.connect(lambda state, dict_id=dict_info['id']: 
-                                        self.on_dict_toggled(dict_id, state == Qt.Checked))
+            
+            # 存储字典ID
+            checkbox.setProperty('dict_id', dict_info['id'])
+            checkbox.setProperty('dict_info', dict_info)
+            checkbox.stateChanged.connect(self.on_dict_toggled)
             
             self.dict_list.addItem(item)
             self.dict_list.setItemWidget(item, checkbox)
             
+            if dict_info['is_active']:
+                self.selected_dict_ids.append(dict_info['id'])
+            
         self.update_stats()
+        self.update_preview()
         
-    def on_dict_toggled(self, dict_id: int, active: bool):
+    def on_dict_toggled(self, state):
         """字典激活状态切换"""
-        self.dict_manager.toggle_dictionary(dict_id, active)
+        checkbox = self.sender()
+        dict_id = checkbox.property('dict_id')
+        is_active = state == Qt.Checked
+        
+        # 更新数据库
+        self.dict_manager.toggle_dictionary(dict_id, is_active)
+        
+        # 更新选中列表
+        if is_active and dict_id not in self.selected_dict_ids:
+            self.selected_dict_ids.append(dict_id)
+        elif not is_active and dict_id in self.selected_dict_ids:
+            self.selected_dict_ids.remove(dict_id)
+            
         self.update_stats()
+        self.update_preview()
         self.selection_changed.emit()
+        
+    def on_item_changed(self):
+        """列表项变化"""
+        self.update_preview()
+        
+    def update_preview(self):
+        """更新字典内容预览"""
+        self.preview_table.setRowCount(0)
+        
+        if not self.selected_dict_ids:
+            return
+            
+        # 获取第一个选中字典的内容进行预览
+        first_dict_id = self.selected_dict_ids[0]
+        words = self.dict_manager.get_dictionary_words(first_dict_id, limit=10)  # 只显示前10条
+        
+        self.preview_table.setRowCount(len(words))
+        for row, (username, password) in enumerate(words):
+            self.preview_table.setItem(row, 0, QTableWidgetItem(username))
+            # 密码显示为星号，但保留原始值
+            password_display = "*" * len(password) if password else "(空)"
+            password_item = QTableWidgetItem(password_display)
+            password_item.setToolTip(f"实际密码: {password}")  # 悬停时显示实际密码
+            self.preview_table.setItem(row, 1, password_item)
         
     def import_dictionary(self):
         """导入字典"""
@@ -88,33 +171,67 @@ class DictionaryManagerWidget(QWidget):
             
         if file_path:
             try:
-                name, ok = __import__('PyQt5.QtWidgets').QtWidgets.QInputDialog.getText(
-                    self, "字典名称", "请输入字典名称:")
+                name, ok = QInputDialog.getText(self, "字典名称", "请输入字典名称:")
                 
-                if ok and name:
-                    self.dict_manager.load_dictionary_from_file(name, file_path)
+                if ok and name.strip():
+                    dict_id = self.dict_manager.load_dictionary_from_file(name.strip(), file_path)
                     self.load_dictionaries()
-                    QMessageBox.information(self, "成功", "字典导入成功")
+                    QMessageBox.information(self, "成功", f"字典导入成功！\\n字典ID: {dict_id}")
                     
             except Exception as e:
                 QMessageBox.critical(self, "错误", f"导入字典失败:\\n{e}")
+                
+    def delete_dictionary(self):
+        """删除选中的字典"""
+        current_item = None
+        for i in range(self.dict_list.count()):
+            item = self.dict_list.item(i)
+            widget = self.dict_list.itemWidget(item)
+            if isinstance(widget, QCheckBox) and widget.isChecked():
+                current_item = widget
+                break
+                
+        if not current_item:
+            QMessageBox.warning(self, "提示", "请先选择要删除的字典")
+            return
+            
+        dict_info = current_item.property('dict_info')
+        dict_id = dict_info['id']
+        dict_name = dict_info['name']
+        
+        # 内置字典不允许删除
+        if dict_info['type'] == 'builtin':
+            QMessageBox.warning(self, "提示", "内置字典不能删除")
+            return
+            
+        reply = QMessageBox.question(self, "确认删除", 
+                                   f"确定要删除字典 '{dict_name}' 吗？\\n此操作不可恢复。")
+        
+        if reply == QMessageBox.Yes:
+            try:
+                self.dict_manager.delete_dictionary(dict_id)
+                self.load_dictionaries()
+                QMessageBox.information(self, "成功", "字典删除成功")
+            except Exception as e:
+                QMessageBox.critical(self, "错误", f"删除字典失败:\\n{e}")
                 
     def update_stats(self):
         """更新统计信息"""
         stats = self.dict_manager.get_statistics()
         self.stats_label.setText(
-            f"总计: {stats['total_dictionaries']}个字典, "
-            f"激活: {stats['active_dictionaries']}个, "
-            f"词条: {stats['active_words']}条"
+            f"📊 总计: {stats['total_dictionaries']}个字典 | "
+            f"✅ 激活: {stats['active_dictionaries']}个 | "
+            f"📝 词条: {stats['active_words']}条"
         )
         
     def get_selected_dictionaries(self) -> list:
         """获取选中的字典ID列表"""
-        selected = []
-        for i in range(self.dict_list.count()):
-            item = self.dict_list.item(i)
-            widget = self.dict_list.itemWidget(item)
-            if isinstance(widget, QCheckBox) and widget.isChecked():
-                # 这里需要存储字典ID，简化处理
-                selected.append(i + 1)  # 临时使用索引+1作为ID
-        return selected
+        return self.selected_dict_ids.copy()
+        
+    def get_selected_credentials(self) -> list:
+        """获取选中字典的所有凭证"""
+        if not self.selected_dict_ids:
+            # 如果没有选择，返回默认的弱口令字典
+            return [("admin", "admin"), ("root", "root"), ("admin", "password")]
+            
+        return self.dict_manager.get_active_dictionaries_words()

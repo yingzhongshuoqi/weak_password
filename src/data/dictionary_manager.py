@@ -69,128 +69,50 @@ class DictionaryManager:
         
     def _load_builtin_dictionaries(self):
         """加载内置字典"""
-        builtin_dictionaries = {
-            "常见弱口令": self._get_common_weak_passwords(),
-            "默认账户": self._get_default_accounts(),
-            "数字密码": self._get_numeric_passwords(),
-            "键盘模式": self._get_keyboard_patterns(),
-            "年份密码": self._get_year_passwords()
-        }
-        
-        for name, words in builtin_dictionaries.items():
-            if not self._dictionary_exists(name):
-                self.create_dictionary(name, f"内置{name}字典", "builtin", words)
+        # 只保留一个精简的弱口令字典
+        if not self._dictionary_exists("弱口令字典"):
+            weak_passwords = self._get_simple_weak_passwords()
+            self.create_dictionary("弱口令字典", "内置简单弱口令字典", "builtin", weak_passwords)
                 
-    def _get_common_weak_passwords(self) -> List[Tuple[str, str]]:
-        """获取常见弱口令列表"""
-        common_passwords = [
-            "123456", "192837465", "password", "123456789", "12345678", "12345", "1234567",
-            "admin", "root", "user", "test", "guest", "demo", "ubuntu", "centos",
-            "administrator", "sa", "oracle", "mysql", "postgres", "redis",
-            "qwerty", "abc123", "password123", "admin123", "root123",
-            "123qwe", "qwe123", "1qaz2wsx", "123abc", "abc123456",
-            "p@ssw0rd", "P@ssw0rd", "passw0rd", "Password", "Password123",
-            "welcome", "login", "pass", "default", "changeme",
-            "123321", "654321", "111111", "000000", "888888", "666666"
+    def _get_simple_weak_passwords(self) -> List[Tuple[str, str]]:
+        """获取精简的弱口令字典"""
+        # 最常见的弱密码
+        weak_passwords = [
+            "123456", "password", "123456789", "12345678", "admin", 
+            "123123", "qwerty", "abc123", "password123", "admin123", 
+            "root", "guest", "test", "user", "pass", "login", "welcome"
         ]
         
-        common_users = [
-            "admin", "root", "user", "test", "guest", "administrator",
-            "sa", "oracle", "mysql", "postgres", "redis", "ftp", "www",
-            "web", "apache", "nginx", "tomcat", "service", "daemon"
-        ]
+        # 最常见的用户名
+        common_users = ["admin", "root", "user", "test", "guest", "administrator"]
         
-        # 组合用户名和密码
         credentials = []
         
-        # 用户名与密码相同
+        # 用户名与密码相同的组合
         for username in common_users:
             credentials.append((username, username))
             
-        # 常用用户名与常用密码组合
-        for username in ["admin", "root", "user", "test"]:
-            for password in common_passwords[:20]:  # 取前20个最常见的密码
-                credentials.append((username, password))
-                
-        # 空密码
-        for username in common_users:
+        # 空密码组合
+        for username in common_users[:3]:  # 只用前3个最常见的
             credentials.append((username, ""))
             
-        return credentials
-        
-    def _get_default_accounts(self) -> List[Tuple[str, str]]:
-        """获取默认账户列表"""
-        return [
+        # 最常见的用户名与最常见的密码组合
+        for username in ["admin", "root"]:
+            for password in weak_passwords:
+                credentials.append((username, password))
+                
+        # 一些经典的默认账户组合
+        credentials.extend([
             ("admin", "admin"),
-            ("root", "root"),
-            ("root", "toor"),
+            ("root", "toor"), 
             ("administrator", "administrator"),
-            ("guest", "guest"),
-            ("test", "test"),
-            ("demo", "demo"),
-            ("user", "user"),
             ("oracle", "oracle"),
             ("mysql", "mysql"),
             ("postgres", "postgres"),
             ("sa", "sa"),
-            ("ftp", "ftp"),
-            ("anonymous", "anonymous"),
-            ("www", "www"),
-            ("apache", "apache"),
-            ("nginx", "nginx"),
-            ("tomcat", "tomcat"),
-            ("service", "service"),
-            ("admin", ""),
-            ("root", ""),
-            ("", ""),
-        ]
+            ("ftp", "ftp")
+        ])
         
-    def _get_numeric_passwords(self) -> List[Tuple[str, str]]:
-        """获取数字密码"""
-        credentials = []
-        users = ["admin", "root", "user"]
-        
-        # 生成常见数字密码
-        for i in range(0, 10000, 1111):  # 0000, 1111, 2222, ...
-            password = f"{i:04d}"
-            for user in users:
-                credentials.append((user, password))
-                
-        # 生成年份密码
-        for year in range(1990, 2030):
-            for user in users:
-                credentials.append((user, str(year)))
-                
-        return credentials
-        
-    def _get_keyboard_patterns(self) -> List[Tuple[str, str]]:
-        """获取键盘模式密码"""
-        patterns = [
-            "qwerty", "asdf", "zxcv", "qwertyui", "asdfgh", "zxcvbn",
-            "1qaz2wsx", "qazwsx", "123qwe", "qwe123", "asd123",
-            "zaq12wsx", "xsw23edc", "cde34rfv", "vfr45tgb"
-        ]
-        
-        credentials = []
-        users = ["admin", "root", "user"]
-        
-        for pattern in patterns:
-            for user in users:
-                credentials.append((user, pattern))
-                
-        return credentials
-        
-    def _get_year_passwords(self) -> List[Tuple[str, str]]:
-        """获取年份密码"""
-        credentials = []
-        users = ["admin", "root", "user"]
-        
-        for year in range(2000, 2030):
-            for user in users:
-                credentials.append((user, str(year)))
-                credentials.append((user, f"password{year}"))
-                credentials.append((user, f"{user}{year}"))
-                
         return credentials
         
     def _dictionary_exists(self, name: str) -> bool:
