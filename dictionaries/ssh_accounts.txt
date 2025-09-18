@@ -1,0 +1,31 @@
+# SSH常见账户
+root:root
+root:toor
+root:password
+root:123456
+root:admin
+root:
+
+admin:admin
+admin:password
+admin:123456
+admin:
+administrator:administrator
+administrator:password
+
+user:user
+user:password
+user:123456
+guest:guest
+ubuntu:ubuntu
+centos:centos
+debian:debian
+pi:raspberry
+
+# 服务账户
+www:www
+apache:apache
+nginx:nginx
+ftp:ftp
+ssh:ssh
+service:service

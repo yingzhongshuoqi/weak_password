@@ -1,0 +1,37 @@
+# 数据库常见账户
+# MySQL
+mysql:mysql
+mysql:
+root:mysql
+root:
+sa:sa
+sa:
+admin:mysql
+admin:root
+admin:admin
+
+# PostgreSQL
+postgres:postgres
+postgres:password
+postgres:
+postgresql:postgresql
+
+# Oracle
+oracle:oracle
+oracle:password
+oracle:
+sys:oracle
+sys:password
+system:oracle
+system:password
+
+# MongoDB
+mongo:mongo
+mongo:
+mongodb:mongodb
+admin:mongo
+
+# Redis
+redis:redis
+redis:
+admin:redis

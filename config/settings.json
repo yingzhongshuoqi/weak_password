@@ -1,0 +1,41 @@
+{
+  "system": {
+    "max_workers": 5,
+    "timeout": 10,
+    "retry_count": 3,
+    "log_level": "INFO",
+    "auto_save_results": true,
+    "results_retention_days": 30
+  },
+  "ui": {
+    "theme": "default",
+    "language": "zh_CN",
+    "window_size": [
+      1200,
+      800
+    ],
+    "window_position": [
+      100,
+      100
+    ],
+    "auto_refresh_interval": 2000
+  },
+  "security": {
+    "require_confirmation": true,
+    "log_sensitive_data": false,
+    "encrypt_results": false,
+    "audit_enabled": true
+  },
+  "network": {
+    "connection_pool_size": 20,
+    "request_delay": 0.1,
+    "max_concurrent_targets": 10,
+    "dns_timeout": 5
+  },
+  "reporting": {
+    "default_format": "html",
+    "include_failed_attempts": true,
+    "max_report_size": 10000,
+    "auto_generate_report": false
+  }
+}
