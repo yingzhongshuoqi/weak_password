@@ -11,11 +11,11 @@ tqdm>=4.60.0
 cryptography>=3.0.0
 requests>=2.28.0
 
-# 可选依赖（如果安装失败，系统仍可运行）
-# pandas>=1.5.0    # 用于数据分析，可选
-# matplotlib>=3.0.0    # 用于图表，可选
-# reportlab>=3.0.0    # 用于PDF报告，可选
-# xlsxwriter>=3.0.0    # 用于Excel报告，可选
+# 可选依赖（用于高级分析和报告功能）
+pandas>=2.3.0    # 用于数据分析
+matplotlib>=3.10.0    # 用于图表生成
+reportlab>=4.4.0    # 用于PDF报告生成
+xlsxwriter>=3.2.0    # 用于Excel报告生成
 
 # 注意: 以下是Python标准库，不需要安装
 # ftplib, smtplib, telnetlib, sqlite3, threading, concurrent.futures
