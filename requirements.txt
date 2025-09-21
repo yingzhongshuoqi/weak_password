@@ -1,21 +1,14 @@
-# 弱口令渗透测试系统核心依赖包
-# 核心GUI和网络库
 PyQt5>=5.15.0
 paramiko>=3.0.0
 pymysql>=1.0.0
 redis>=4.0.0
 
-# 工具库
 colorama>=0.4.0
 tqdm>=4.60.0
 cryptography>=3.0.0
 requests>=2.28.0
 
-# 可选依赖（用于高级分析和报告功能）
-pandas>=2.3.0    # 用于数据分析
-matplotlib>=3.10.0    # 用于图表生成
-reportlab>=4.4.0    # 用于PDF报告生成
-xlsxwriter>=3.2.0    # 用于Excel报告生成
-
-# 注意: 以下是Python标准库，不需要安装
-# ftplib, smtplib, telnetlib, sqlite3, threading, concurrent.futures
+pandas>=2.3.0   
+matplotlib>=3.10.0    
+reportlab>=4.4.0   
+xlsxwriter>=3.2.0    

@@ -1,0 +1,91 @@
+
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>弱口令渗透测试报告</title>
+    <style>
+        body { font-family: 'Microsoft YaHei', Arial, sans-serif; margin: 20px; }
+        .header { background: #2c3e50; color: white; padding: 20px; text-align: center; }
+        .section { margin: 20px 0; padding: 15px; border: 1px solid #ddd; }
+        .summary { background: #ecf0f1; }
+        .vulnerabilities { background: #fee; }
+        .recommendations { background: #efe; }
+        table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+        th, td { padding: 8px; text-align: left; border-bottom: 1px solid #ddd; }
+        th { background-color: #f2f2f2; }
+        .high { color: #e74c3c; font-weight: bold; }
+        .medium { color: #f39c12; font-weight: bold; }
+        .low { color: #27ae60; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>弱口令渗透测试报告</h1>
+        <p>生成时间: 2025-09-18 23:25:31</p>
+    </div>
+    
+    <div class="section summary">
+        <h2>测试概要</h2>
+        <table>
+            <tr><td>总测试次数</td><td>6</td></tr>
+            <tr><td>成功登录</td><td>2</td></tr>
+            <tr><td>登录失败</td><td>4</td></tr>
+            <tr><td>错误数量</td><td>0</td></tr>
+            <tr><td>成功率</td><td>33.33%</td></tr>
+            <tr><td>平均响应时间</td><td>2.73秒</td></tr>
+        </table>
+    </div>
+    
+    <div class="section">
+        <h2>协议统计</h2>
+        <table>
+            <tr><th>协议</th><th>总数</th><th>成功</th><th>失败</th><th>成功率</th></tr>
+        
+            <tr>
+                <td>SSH</td>
+                <td>6</td>
+                <td>2</td>
+                <td>4</td>
+                <td>33.3%</td>
+            </tr>
+            
+        </table>
+    </div>
+    
+    <div class="section vulnerabilities">
+        <h2>发现的漏洞</h2>
+        <table>
+            <tr><th>目标</th><th>协议</th><th>端口</th><th>用户名</th><th>密码</th><th>严重性</th></tr>
+            
+            <tr>
+                <td>150.109.83.64</td>
+                <td>SSH</td>
+                <td>22</td>
+                <td>root</td>
+                <td>192837465</td>
+                <td class="low">低危</td>
+            </tr>
+                
+            <tr>
+                <td>150.109.83.64</td>
+                <td>SSH</td>
+                <td>22</td>
+                <td>root</td>
+                <td>192837465</td>
+                <td class="low">低危</td>
+            </tr>
+                
+        </table>
+    </div>
+            
+    <div class="section recommendations">
+        <h2>安全建议</h2>
+        <ol>
+        <li>存在较多弱口令，建议定期进行密码安全检查</li><li>SSH协议存在严重的弱口令问题，建议立即修改相关密码</li><li>建议实施强密码策略：至少8位字符，包含大小写字母、数字和特殊字符</li><li>启用账户锁定策略，防止暴力破解攻击</li><li>定期更换密码，避免长期使用相同密码</li><li>考虑实施多因素认证(MFA)增强安全性</li><li>定期进行弱口令扫描和安全评估</li>
+        </ol>
+    </div>
+</body>
+</html>
+        
