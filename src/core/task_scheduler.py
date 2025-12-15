@@ -252,6 +252,7 @@ class TaskScheduler:
             
         # 创建协议处理器
         protocol_handler = protocol_manager.create_protocol(protocol_name, target, port)
+        task.protocol_handler = protocol_handler
         
         # 设置任务总数
         task.total = len(credentials)
@@ -301,8 +302,12 @@ class TaskScheduler:
                 port = target_info.get('port')
                 credentials = get_credentials(protocol_name)
                 
+                if task.status == TaskStatus.CANCELLED:
+                    break
+                
                 # 创建协议处理器
                 protocol_handler = protocol_manager.create_protocol(protocol_name, target, port)
+                task.protocol_handler = protocol_handler
                 
                 # 执行测试
                 results = protocol_handler.batch_test(
@@ -465,6 +470,12 @@ class TaskScheduler:
             self._trigger_callback('task_cancelled', task)
             return True
         elif task.status == TaskStatus.RUNNING:
+            # 标记停止
+            if hasattr(task, 'protocol_handler') and task.protocol_handler:
+                try:
+                    task.protocol_handler.stop()
+                except Exception:
+                    pass
             if task.future:
                 task.future.cancel()
             task.status = TaskStatus.CANCELLED

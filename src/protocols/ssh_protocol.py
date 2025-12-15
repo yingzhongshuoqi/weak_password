@@ -6,12 +6,13 @@ SSH协议处理器
 
 import paramiko
 import socket
+import os
 from .base_protocol import BaseProtocol
 
 class SSHProtocol(BaseProtocol):
     """SSH协议处理器"""
     
-    def __init__(self, target: str, port: int = None, timeout: int = 10):
+    def __init__(self, target: str, port: int = None, timeout: int = 5):
         super().__init__(target, port, timeout)
         self.protocol_name = "SSH"
         self.default_port = 22
@@ -40,10 +41,12 @@ class SSHProtocol(BaseProtocol):
                 port=self.port or self.get_default_port(),
                 username=username,
                 password=password,
-                timeout=self.timeout,
+                timeout=self.timeout,          # 连接超时
+                auth_timeout=self.timeout,     # 认证超时
+                banner_timeout=self.timeout,   # banner超时
                 allow_agent=False,
                 look_for_keys=False,
-                banner_timeout=5  # 减少banner超时时间
+                compress=False
             )
             ssh.close()
             return True
@@ -74,6 +77,20 @@ class SSHProtocol(BaseProtocol):
                 ssh.close()
             except:
                 pass
+    
+    def _calc_workers(self, total: int) -> int:
+        """SSH 并发数适度收敛，避免目标限流/踢连接"""
+        env_workers = os.getenv("WEAKPWD_WORKERS")
+        if env_workers:
+            try:
+                value = int(env_workers)
+                if value > 0:
+                    return min(value, total)
+            except:
+                pass
+        cpu = os.cpu_count() or 4
+        # 适度限流：最多 16 线程，避免过载导致失败
+        return min(max(4, cpu), 16, total)
                 
     def get_server_info(self) -> dict:
         """获取SSH服务器信息"""

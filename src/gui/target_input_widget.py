@@ -348,8 +348,8 @@ class TargetInputWidget(QWidget):
         except:
             pass
             
-        # 域名验证
-        domain_pattern = r'^[a-zA-Z0-9]([a-zA-Z0-9\\-]{0,61}[a-zA-Z0-9])?(\\.[a-zA-Z0-9]([a-zA-Z0-9\\-]{0,61}[a-zA-Z0-9])?)*$'
+        # 域名验证（支持中划线、多级域名）
+        domain_pattern = r'^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$'
         if re.match(domain_pattern, target) and len(target) <= 253:
             return True
             

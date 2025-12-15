@@ -8,6 +8,8 @@ from abc import ABC, abstractmethod
 from typing import List, Dict, Tuple, Optional
 import time
 import threading
+import os
+from concurrent.futures import ThreadPoolExecutor, as_completed, Future, CancelledError
 
 class BaseProtocol(ABC):
     """协议处理器基类"""
@@ -28,6 +30,7 @@ class BaseProtocol(ABC):
         self.default_port = None
         self.results = []
         self.stop_flag = threading.Event()
+        self.stop_on_success = True  # 找到有效凭证后是否立刻停止
         
     @abstractmethod
     def test_credential(self, username: str, password: str) -> bool:
@@ -51,7 +54,7 @@ class BaseProtocol(ABC):
     def batch_test(self, credentials: List[Tuple[str, str]], 
                    progress_callback=None) -> List[Dict]:
         """
-        批量测试凭证
+        批量测试凭证（并发）
         
         Args:
             credentials: 凭证列表 [(username, password), ...]
@@ -60,68 +63,104 @@ class BaseProtocol(ABC):
         Returns:
             List[Dict]: 测试结果列表
         """
-        results = []
         total = len(credentials)
+        if total == 0:
+            return []
         
-        for i, (username, password) in enumerate(credentials):
+        workers = self._calc_workers(total)
+        results: List[Dict] = []
+        lock = threading.Lock()
+        
+        def _task(username: str, password: str) -> Dict:
             if self.stop_flag.is_set():
-                break
-                
+                return None  # 提前停止
+            start_time = time.time()
+            is_valid = False
+            error_msg = None
             try:
-                start_time = time.time()
-                is_valid = False
-                error_msg = None
-                
-                try:
-                    is_valid = self.test_credential(username, password)
-                except Exception as e:
-                    error_msg = str(e)
-                    is_valid = False
-                
-                end_time = time.time()
-                
-                result = {
-                    'protocol': self.protocol_name,
-                    'target': self.target,
-                    'port': self.port or self.get_default_port(),
-                    'username': username,
-                    'password': password,
-                    'is_valid': is_valid,
-                    'response_time': round(end_time - start_time, 2),
-                    'timestamp': time.strftime('%Y-%m-%d %H:%M:%S')
-                }
-                
-                if error_msg:
-                    result['error'] = error_msg
-                
-                results.append(result)
-                
-                if is_valid:
-                    print(f"[+] {self.protocol_name} 弱口令发现: {username}:{password}")
-                    
+                is_valid = self.test_credential(username, password)
             except Exception as e:
-                # 双重异常保护
-                result = {
-                    'protocol': self.protocol_name,
-                    'target': self.target,
-                    'port': self.port or self.get_default_port(),
-                    'username': username,
-                    'password': password,
-                    'is_valid': False,
-                    'error': f"测试异常: {str(e)}",
-                    'timestamp': time.strftime('%Y-%m-%d %H:%M:%S')
-                }
-                results.append(result)
-                
-            # 调用进度回调函数
-            if progress_callback:
-                progress_callback(i + 1, total, result)
-                
-            # 防止过于频繁的请求
-            time.sleep(0.1)
+                error_msg = str(e)
+                is_valid = False
+            end_time = time.time()
             
+            result = {
+                'protocol': self.protocol_name,
+                'target': self.target,
+                'port': self.port or self.get_default_port(),
+                'username': username,
+                'password': password,
+                'is_valid': is_valid,
+                'response_time': round(end_time - start_time, 2),
+                'timestamp': time.strftime('%Y-%m-%d %H:%M:%S')
+            }
+            if error_msg:
+                result['error'] = error_msg
+            return result
+        
+        with ThreadPoolExecutor(max_workers=workers) as executor:
+            future_to_cred: Dict[Future, Tuple[str, str]] = {}
+            for username, password in credentials:
+                if self.stop_flag.is_set():
+                    break
+                future = executor.submit(_task, username, password)
+                future_to_cred[future] = (username, password)
+            
+            for idx, future in enumerate(as_completed(future_to_cred)):
+                if self.stop_flag.is_set():
+                    break
+                try:
+                    result = future.result()
+                except CancelledError:
+                    continue
+                except Exception as e:
+                    # 强制收敛异常为失败结果，避免丢失计数
+                    username, password = future_to_cred[future]
+                    result = {
+                        'protocol': self.protocol_name,
+                        'target': self.target,
+                        'port': self.port or self.get_default_port(),
+                        'username': username,
+                        'password': password,
+                        'is_valid': False,
+                        'error': f"worker error: {e}",
+                        'response_time': 0,
+                        'timestamp': time.strftime('%Y-%m-%d %H:%M:%S')
+                    }
+                if result is None:
+                    continue
+                with lock:
+                    results.append(result)
+                if result.get('is_valid'):
+                    print(f"[+] {self.protocol_name} 弱口令发现: {result['username']}:{result['password']}")
+                    if self.stop_on_success:
+                        self.stop_flag.set()
+                        # 尝试取消剩余任务
+                        for f in future_to_cred:
+                            if not f.done():
+                                f.cancel()
+                        if progress_callback:
+                            progress_callback(len(results), total, result)
+                        break
+                if progress_callback:
+                    progress_callback(len(results), total, result)
+        
         self.results = results
         return results
+    
+    def _calc_workers(self, total: int) -> int:
+        """计算并发工作线程数"""
+        env_workers = os.getenv("WEAKPWD_WORKERS")
+        if env_workers:
+            try:
+                value = int(env_workers)
+                if value > 0:
+                    return min(value, total)
+            except:
+                pass
+        cpu = os.cpu_count() or 4
+        # 默认用 2x CPU，封顶 64
+        return min(max(4, cpu * 2), 64, total)
     
     def stop(self):
         """停止测试"""
