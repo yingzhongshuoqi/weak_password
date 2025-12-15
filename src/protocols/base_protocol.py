@@ -31,6 +31,7 @@ class BaseProtocol(ABC):
         self.results = []
         self.stop_flag = threading.Event()
         self.stop_on_success = True  # 找到有效凭证后是否立刻停止
+        self._first_valid_reported = False
         
     @abstractmethod
     def test_credential(self, username: str, password: str) -> bool:
@@ -129,21 +130,32 @@ class BaseProtocol(ABC):
                     }
                 if result is None:
                     continue
-                with lock:
-                    results.append(result)
+                # 如果已经要求停止且该结果为后续噪声，直接丢弃
+                if self.stop_flag.is_set() and not result.get('is_valid'):
+                    continue
+                
                 if result.get('is_valid'):
-                    print(f"[+] {self.protocol_name} 弱口令发现: {result['username']}:{result['password']}")
-                    if self.stop_on_success:
+                    with lock:
+                        if self._first_valid_reported:
+                            continue
+                        self._first_valid_reported = True
+                        results.append(result)
                         self.stop_flag.set()
-                        # 尝试取消剩余任务
-                        for f in future_to_cred:
-                            if not f.done():
-                                f.cancel()
+                    print(f"[+] {self.protocol_name} 弱口令发现: {result['username']}:{result['password']}")
+                    # 取消剩余
+                    for f in future_to_cred:
+                        if not f.done():
+                            f.cancel()
+                    if progress_callback:
+                        progress_callback(len(results), total, result)
+                    break
+                else:
+                    # 仅在尚未找到成功时记录失败，找到成功后不再累积无效结果
+                    if not self.stop_flag.is_set():
+                        with lock:
+                            results.append(result)
                         if progress_callback:
                             progress_callback(len(results), total, result)
-                        break
-                if progress_callback:
-                    progress_callback(len(results), total, result)
         
         self.results = results
         return results
@@ -159,8 +171,8 @@ class BaseProtocol(ABC):
             except:
                 pass
         cpu = os.cpu_count() or 4
-        # 默认用 2x CPU，封顶 64
-        return min(max(4, cpu * 2), 64, total)
+        # 默认用 3x CPU，封顶 128
+        return min(max(8, cpu * 3), 128, total)
     
     def stop(self):
         """停止测试"""

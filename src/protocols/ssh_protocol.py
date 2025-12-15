@@ -12,7 +12,7 @@ from .base_protocol import BaseProtocol
 class SSHProtocol(BaseProtocol):
     """SSH协议处理器"""
     
-    def __init__(self, target: str, port: int = None, timeout: int = 5):
+    def __init__(self, target: str, port: int = None, timeout: int = 4):
         super().__init__(target, port, timeout)
         self.protocol_name = "SSH"
         self.default_port = 22
@@ -32,54 +32,55 @@ class SSHProtocol(BaseProtocol):
         Returns:
             bool: 凭证是否有效
         """
-        ssh = paramiko.SSHClient()
-        ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-        
-        try:
-            ssh.connect(
-                hostname=self.target,
-                port=self.port or self.get_default_port(),
-                username=username,
-                password=password,
-                timeout=self.timeout,          # 连接超时
-                auth_timeout=self.timeout,     # 认证超时
-                banner_timeout=self.timeout,   # banner超时
-                allow_agent=False,
-                look_for_keys=False,
-                compress=False
-            )
-            ssh.close()
-            return True
-            
-        except paramiko.AuthenticationException:
-            # 认证失败
-            return False
-        except paramiko.SSHException as e:
-            # SSH连接错误
-            error_str = str(e).lower()
-            if any(phrase in error_str for phrase in [
-                "authentication failed", 
-                "permission denied", 
-                "connection reset",
-                "error reading ssh protocol banner"
-            ]):
-                return False
-            # 对于其他SSH错误，不再抛出异常，直接返回False
-            return False
-        except (socket.timeout, socket.error, ConnectionResetError, ConnectionRefusedError) as e:
-            # 网络连接错误，不再抛出异常
-            return False
-        except Exception as e:
-            # 其他所有错误都不再抛出异常，避免程序崩溃
-            return False
-        finally:
+        def _attempt():
+            ssh = paramiko.SSHClient()
+            ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
             try:
+                ssh.connect(
+                    hostname=self.target,
+                    port=self.port or self.get_default_port(),
+                    username=username,
+                    password=password,
+                    timeout=self.timeout,          # 连接超时
+                    auth_timeout=self.timeout,     # 认证超时
+                    banner_timeout=self.timeout,   # banner超时
+                    allow_agent=False,
+                    look_for_keys=False,
+                    compress=False
+                )
                 ssh.close()
-            except:
-                pass
+                return True
+            except paramiko.AuthenticationException:
+                return False
+            except paramiko.SSHException as e:
+                error_str = str(e).lower()
+                if any(phrase in error_str for phrase in [
+                    "authentication failed", 
+                    "permission denied", 
+                    "connection reset",
+                    "error reading ssh protocol banner"
+                ]):
+                    return False
+                return None  # 可重试
+            except (socket.timeout, socket.error, ConnectionResetError, ConnectionRefusedError):
+                return None  # 可重试
+            except Exception:
+                return None  # 可重试
+            finally:
+                try:
+                    ssh.close()
+                except:
+                    pass
+        
+        # 最多两次尝试，缓解瞬时网络/握手异常导致的误判
+        for _ in range(2):
+            res = _attempt()
+            if res is not None:
+                return res
+        return False
     
     def _calc_workers(self, total: int) -> int:
-        """SSH 并发数适度收敛，避免目标限流/踢连接"""
+        """SSH 并发数（更高，但仍限流）"""
         env_workers = os.getenv("WEAKPWD_WORKERS")
         if env_workers:
             try:
@@ -89,8 +90,8 @@ class SSHProtocol(BaseProtocol):
             except:
                 pass
         cpu = os.cpu_count() or 4
-        # 适度限流：最多 16 线程，避免过载导致失败
-        return min(max(4, cpu), 16, total)
+        # 默认 3x CPU，封顶 64
+        return min(max(8, cpu * 3), 64, total)
                 
     def get_server_info(self) -> dict:
         """获取SSH服务器信息"""

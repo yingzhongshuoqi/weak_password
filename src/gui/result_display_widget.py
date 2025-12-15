@@ -20,6 +20,7 @@ class ResultDisplayWidget(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.results = []
+        self._result_keys = set()  # 去重用
         self.init_ui()
         
     def init_ui(self):
@@ -121,7 +122,21 @@ class ResultDisplayWidget(QWidget):
         
     def add_results(self, new_results: list):
         """添加新的结果"""
-        self.results.extend(new_results)
+        for r in new_results:
+            key = (r.get('protocol'), r.get('target'), r.get('port'),
+                   r.get('username'), r.get('password'))
+            # 如果已存在同一凭证，若新结果为成功则覆盖旧失败；否则丢弃
+            if key in self._result_keys:
+                if r.get('is_valid'):
+                    # 覆盖旧的失败记录
+                    for idx, old in enumerate(self.results):
+                        if (old.get('protocol'), old.get('target'), old.get('port'),
+                            old.get('username'), old.get('password')) == key:
+                            self.results[idx] = r
+                            break
+                continue
+            self._result_keys.add(key)
+            self.results.append(r)
         self.refresh_display()
         
     def clear_results(self):
@@ -129,6 +144,7 @@ class ResultDisplayWidget(QWidget):
         reply = QMessageBox.question(self, "确认", "确定要清空所有结果吗？")
         if reply == QMessageBox.Yes:
             self.results.clear()
+            self._result_keys.clear()
             self.refresh_display()
             
     def refresh_display(self):
