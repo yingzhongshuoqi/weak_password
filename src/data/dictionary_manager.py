@@ -14,6 +14,9 @@ from datetime import datetime
 class DictionaryManager:
     """字典管理器"""
     
+    DEFAULT_USERNAME_DICT = "常用用户名"
+    DEFAULT_PASSWORD_DICT = "常用密码"
+    
     def __init__(self, data_dir: str = "dictionaries"):
         """
         初始化字典管理器
@@ -44,6 +47,7 @@ class DictionaryManager:
                 name TEXT UNIQUE NOT NULL,
                 description TEXT,
                 type TEXT NOT NULL,
+                category TEXT DEFAULT 'combo',
                 file_path TEXT,
                 created_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -64,69 +68,218 @@ class DictionaryManager:
             )
         ''')
         
+        # 迁移：补充缺失的category列
+        cursor.execute("PRAGMA table_info(dictionaries)")
+        columns = [row[1] for row in cursor.fetchall()]
+        if "category" not in columns:
+            cursor.execute("ALTER TABLE dictionaries ADD COLUMN category TEXT DEFAULT 'combo'")
+            conn.commit()
+        
         conn.commit()
         conn.close()
         
     def _load_builtin_dictionaries(self):
-        """加载内置字典"""
-        # 只保留一个精简的弱口令字典
-        if not self._dictionary_exists("弱口令字典"):
-            weak_passwords = self._get_simple_weak_passwords()
-            self.create_dictionary("弱口令字典", "内置简单弱口令字典", "builtin", weak_passwords)
-                
-    def _get_simple_weak_passwords(self) -> List[Tuple[str, str]]:
-        """获取精简的弱口令字典"""
-        # 最常见的弱密码
-        weak_passwords = [
-            "123456", "password", "123456789", "12345678", "admin", 
-            "123123", "qwerty", "abc123", "password123", "admin123", 
-            "root", "guest", "test", "user", "pass", "login", "welcome"
-        ]
+        """加载内置字典（用户名/密码分离）"""
+        # 清理旧版单一弱口令字典
+        self._remove_legacy_builtin("弱口令字典")
         
-        # 最常见的用户名
-        common_users = ["admin", "root", "user", "test", "guest", "administrator"]
+        # 同步内置用户名/密码字典
+        username_words = [(u, "") for u in self._get_builtin_usernames()]
+        password_words = [("", p) for p in self._get_builtin_passwords()]
         
-        credentials = []
+        self._upsert_builtin_dictionary(
+            self.DEFAULT_USERNAME_DICT,
+            "内置常用弱口令用户名",
+            "username",
+            username_words
+        )
         
-        # 用户名与密码相同的组合
-        for username in common_users:
-            credentials.append((username, username))
-            
-        # 空密码组合
-        for username in common_users[:3]:  # 只用前3个最常见的
-            credentials.append((username, ""))
-            
-        # 最常见的用户名与最常见的密码组合
-        for username in ["admin", "root"]:
-            for password in weak_passwords:
-                credentials.append((username, password))
-                
-        # 一些经典的默认账户组合
-        credentials.extend([
-            ("admin", "admin"),
-            ("root", "toor"), 
-            ("administrator", "administrator"),
-            ("oracle", "oracle"),
-            ("mysql", "mysql"),
-            ("postgres", "postgres"),
-            ("sa", "sa"),
-            ("ftp", "ftp")
-        ])
-        
-        return credentials
+        self._upsert_builtin_dictionary(
+            self.DEFAULT_PASSWORD_DICT,
+            "内置常用弱口令密码",
+            "password",
+            password_words
+        )
         
     def _dictionary_exists(self, name: str) -> bool:
         """检查字典是否存在"""
+        return self._get_dictionary_id(name) is not None
+    
+    def _get_dictionary_id(self, name: str) -> Optional[int]:
+        """根据名称获取字典ID"""
         conn = sqlite3.connect(self.db_path)
         cursor = conn.cursor()
         cursor.execute("SELECT id FROM dictionaries WHERE name = ?", (name,))
-        exists = cursor.fetchone() is not None
+        row = cursor.fetchone()
         conn.close()
-        return exists
+        return row[0] if row else None
+    
+    def _remove_legacy_builtin(self, name: str):
+        """删除旧版内置字典"""
+        dict_id = self._get_dictionary_id(name)
+        if dict_id:
+            self.delete_dictionary(dict_id)
+    
+    def _upsert_builtin_dictionary(self, name: str, description: str, category: str,
+                                  words: List[Tuple[str, str]]):
+        """更新或创建内置字典，始终覆盖内容并设为激活"""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        dict_id = self._get_dictionary_id(name)
+        if dict_id:
+            cursor.execute('''
+                UPDATE dictionaries 
+                SET description = ?, type = 'builtin', category = ?, 
+                    word_count = ?, is_active = 1, updated_time = CURRENT_TIMESTAMP
+                WHERE id = ?
+            ''', (description, category, len(words), dict_id))
+            
+            cursor.execute("DELETE FROM dictionary_words WHERE dictionary_id = ?", (dict_id,))
+        else:
+            cursor.execute('''
+                INSERT INTO dictionaries (name, description, type, category, word_count, is_active)
+                VALUES (?, ?, 'builtin', ?, ?, 1)
+            ''', (name, description, category, len(words)))
+            dict_id = cursor.lastrowid
+        
+        if words:
+            cursor.executemany('''
+                INSERT OR IGNORE INTO dictionary_words (dictionary_id, username, password)
+                VALUES (?, ?, ?)
+            ''', [(dict_id, u, p) for u, p in words])
+        
+        conn.commit()
+        conn.close()
+    
+    def _get_builtin_usernames(self) -> List[str]:
+        """内置常用弱口令用户名列表"""
+        usernames = [
+            "root", "admin", "administrator", "user", "test", "guest",
+            "ftp", "www", "mysql", "oracle", "postgres", "sa", "ubuntu",
+            "pi", "nagios", "git", "www-data", "support", "operator",
+            "backup", "dev", "db", "mail", "web", "tomcat", "jboss",
+            "apache", "nginx", "iis", "ftpuser", "monitor", "superuser",
+            "system", "default", "public", "demo"
+        ]
+        # 去重并保持顺序
+        return list(dict.fromkeys(usernames))
+    
+    def _get_builtin_passwords(self) -> List[str]:
+        """内置常用弱口令密码列表"""
+        passwords = [
+            "", "123456", "password", "123456789", "12345678", "admin", "root",
+            "123123", "111111", "1234567", "12345", "1234", "000000", "abc123",
+            "password1", "welcome", "qwerty", "qwerty123", "1qaz2wsx", "1q2w3e4r",
+            "654321", "666666", "888888", "iloveyou", "dragon", "monkey",
+            "letmein", "login", "pass", "user", "test", "mysql", "oracle",
+            "123qwe", "qwe123", "administrator", "root123", "system", "guest",
+            "ftp", "sa", "Cisco", "cisco", "default", "toor", "admin123",
+            "Passw0rd", "P@ssw0rd"
+        ]
+        return list(dict.fromkeys(passwords))
+    
+    def _fetch_words(self, dictionary_ids: List[int]) -> List[Tuple[str, str]]:
+        """获取指定字典ID列表下的词条"""
+        if not dictionary_ids:
+            return []
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        placeholders = ",".join("?" * len(dictionary_ids))
+        cursor.execute(
+            f"SELECT username, password FROM dictionary_words WHERE dictionary_id IN ({placeholders})",
+            dictionary_ids
+        )
+        words = cursor.fetchall()
+        conn.close()
+        return words
+    
+    def _fetch_usernames(self, dictionary_ids: List[int]) -> List[str]:
+        """获取用户名列表（去重保持顺序）"""
+        words = self._fetch_words(dictionary_ids)
+        usernames = []
+        seen = set()
+        for username, _ in words:
+            username = username or ""
+            if username not in seen:
+                seen.add(username)
+                usernames.append(username)
+        return usernames
+    
+    def _fetch_passwords(self, dictionary_ids: List[int]) -> List[str]:
+        """获取密码列表（去重保持顺序）"""
+        words = self._fetch_words(dictionary_ids)
+        passwords = []
+        seen = set()
+        for _, password in words:
+            password = password or ""
+            if password not in seen:
+                seen.add(password)
+                passwords.append(password)
+        return passwords
+    
+    def build_credentials(self, dictionary_ids: Optional[List[int]] = None) -> List[Tuple[str, str]]:
+        """
+        根据选中的（或激活的）字典构建用户名/密码组合。
+        支持用户名字典、密码字典、组合字典的混合；若缺少用户名或密码字典则回退到内置默认列表。
+        """
+        # 未指定或空列表时使用激活字典
+        use_active = not dictionary_ids
+        
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        if use_active:
+            cursor.execute("SELECT id, category FROM dictionaries WHERE is_active = 1")
+            rows = cursor.fetchall()
+        else:
+            placeholders = ",".join("?" * len(dictionary_ids))
+            cursor.execute(
+                f"SELECT id, category FROM dictionaries WHERE id IN ({placeholders})",
+                dictionary_ids
+            )
+            rows = cursor.fetchall()
+        
+        conn.close()
+        
+        username_ids: List[int] = []
+        password_ids: List[int] = []
+        combo_ids: List[int] = []
+        
+        for dict_id, category in rows:
+            cat = (category or "combo").lower()
+            if cat == "username":
+                username_ids.append(dict_id)
+            elif cat == "password":
+                password_ids.append(dict_id)
+            else:
+                combo_ids.append(dict_id)
+        
+        credentials: Set[Tuple[str, str]] = set()
+        
+        # 组合字典直接加入
+        for username, password in self._fetch_words(combo_ids):
+            credentials.add((username or "", password or ""))
+        
+        usernames = self._fetch_usernames(username_ids)
+        passwords = self._fetch_passwords(password_ids)
+        
+        # 回退默认用户名/密码
+        if not usernames:
+            usernames = self._get_builtin_usernames()
+        if not passwords:
+            passwords = self._get_builtin_passwords()
+        
+        for username in usernames:
+            for password in passwords:
+                credentials.add((username or "", password or ""))
+        
+        return list(credentials)
         
     def create_dictionary(self, name: str, description: str = "", 
                          dict_type: str = "custom", 
-                         words: List[Tuple[str, str]] = None) -> int:
+                         words: List[Tuple[str, str]] = None,
+                         category: str = "combo") -> int:
         """
         创建字典
         
@@ -144,9 +297,9 @@ class DictionaryManager:
         
         # 插入字典记录
         cursor.execute('''
-            INSERT INTO dictionaries (name, description, type, word_count)
-            VALUES (?, ?, ?, ?)
-        ''', (name, description, dict_type, len(words) if words else 0))
+            INSERT INTO dictionaries (name, description, type, category, word_count)
+            VALUES (?, ?, ?, ?, ?)
+        ''', (name, description, dict_type, category, len(words) if words else 0))
         
         dictionary_id = cursor.lastrowid
         
@@ -205,7 +358,7 @@ class DictionaryManager:
         else:
             raise ValueError(f"不支持的文件格式: {format_type}")
             
-        return self.create_dictionary(name, f"从文件{file_path}加载", "file", words)
+        return self.create_dictionary(name, f"从文件{file_path}加载", "file", words, category="combo")
         
     def _load_txt_format(self, file_path: str) -> List[Tuple[str, str]]:
         """加载TXT格式字典"""
@@ -268,7 +421,7 @@ class DictionaryManager:
         cursor = conn.cursor()
         
         cursor.execute('''
-            SELECT id, name, description, type, word_count, created_time, is_active
+            SELECT id, name, description, type, category, word_count, created_time, is_active
             FROM dictionaries
             ORDER BY created_time DESC
         ''')
@@ -280,9 +433,10 @@ class DictionaryManager:
                 'name': row[1],
                 'description': row[2],
                 'type': row[3],
-                'word_count': row[4],
-                'created_time': row[5],
-                'is_active': bool(row[6])
+                'category': row[4] or 'combo',
+                'word_count': row[5],
+                'created_time': row[6],
+                'is_active': bool(row[7])
             })
             
         conn.close()
@@ -308,21 +462,8 @@ class DictionaryManager:
         return words
         
     def get_active_dictionaries_words(self) -> List[Tuple[str, str]]:
-        """获取所有激活字典的词条"""
-        conn = sqlite3.connect(self.db_path)
-        cursor = conn.cursor()
-        
-        cursor.execute('''
-            SELECT DISTINCT dw.username, dw.password
-            FROM dictionary_words dw
-            JOIN dictionaries d ON dw.dictionary_id = d.id
-            WHERE d.is_active = 1
-        ''')
-        
-        words = cursor.fetchall()
-        conn.close()
-        
-        return words
+        """获取激活字典构建的凭证组合（向后兼容接口）"""
+        return self.build_credentials()
         
     def toggle_dictionary(self, dictionary_id: int, active: bool = None):
         """切换字典激活状态"""

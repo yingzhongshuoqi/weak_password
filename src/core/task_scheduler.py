@@ -242,13 +242,7 @@ class TaskScheduler:
         
         # 获取字典词条
         dict_manager = DictionaryManager()
-        if dictionary_ids:
-            credentials = []
-            for dict_id in dictionary_ids:
-                words = dict_manager.get_dictionary_words(dict_id)
-                credentials.extend(words)
-        else:
-            credentials = dict_manager.get_active_dictionaries_words()
+        credentials = dict_manager.build_credentials(dictionary_ids if dictionary_ids else None)
             
         if not credentials:
             raise ValueError("没有可用的字典词条")
@@ -276,13 +270,7 @@ class TaskScheduler:
         
         # 获取字典词条
         dict_manager = DictionaryManager()
-        if dictionary_ids:
-            credentials = []
-            for dict_id in dictionary_ids:
-                words = dict_manager.get_dictionary_words(dict_id)
-                credentials.extend(words)
-        else:
-            credentials = dict_manager.get_active_dictionaries_words()
+        credentials = dict_manager.build_credentials(dictionary_ids if dictionary_ids else None)
             
         if not credentials:
             raise ValueError("没有可用的字典词条")

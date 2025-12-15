@@ -9,7 +9,8 @@ import os
 from PyQt5.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, 
                             QTabWidget, QMenuBar, QStatusBar, QAction, 
                             QMessageBox, QProgressBar, QLabel, QSplitter,
-                            QTextEdit, QGroupBox, QPushButton, QFrame)
+                            QTextEdit, QGroupBox, QPushButton, QFrame,
+                            QScrollArea, QSizePolicy)
 from PyQt5.QtCore import Qt, QTimer, pyqtSignal, QThread, QObject
 from PyQt5.QtGui import QIcon, QFont, QPixmap, QTextCursor
 
@@ -62,6 +63,9 @@ class MainWindow(QMainWindow):
         
         # 创建分割器
         splitter = QSplitter(Qt.Horizontal)
+        splitter.setCollapsible(0, False)
+        splitter.setStretchFactor(0, 1)
+        splitter.setStretchFactor(1, 2)
         main_layout.addWidget(splitter)
         
         # 左侧面板
@@ -73,7 +77,7 @@ class MainWindow(QMainWindow):
         splitter.addWidget(right_panel)
         
         # 设置分割器比例
-        splitter.setSizes([400, 800])
+        splitter.setSizes([450, 850])
         
         # 创建菜单栏
         self.create_menu_bar()
@@ -85,11 +89,16 @@ class MainWindow(QMainWindow):
         """创建左侧控制面板"""
         panel = QWidget()
         layout = QVBoxLayout(panel)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(10)
+        panel.setMinimumWidth(420)
+        panel.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Expanding)
         
         # 目标输入组件
         self.target_input = TargetInputWidget()
         target_group = QGroupBox("目标配置")
         target_layout = QVBoxLayout(target_group)
+        target_layout.setSpacing(6)
         target_layout.addWidget(self.target_input)
         layout.addWidget(target_group)
         
@@ -97,6 +106,7 @@ class MainWindow(QMainWindow):
         self.protocol_selector = ProtocolSelectorWidget()
         protocol_group = QGroupBox("协议选择")
         protocol_layout = QVBoxLayout(protocol_group)
+        protocol_layout.setSpacing(6)
         protocol_layout.addWidget(self.protocol_selector)
         layout.addWidget(protocol_group)
         
@@ -104,6 +114,7 @@ class MainWindow(QMainWindow):
         self.dictionary_manager = DictionaryManagerWidget()
         dict_group = QGroupBox("字典管理")
         dict_layout = QVBoxLayout(dict_group)
+        dict_layout.setSpacing(6)
         dict_layout.addWidget(self.dictionary_manager)
         layout.addWidget(dict_group)
         
@@ -113,7 +124,14 @@ class MainWindow(QMainWindow):
         # 添加弹性空间
         layout.addStretch()
         
-        return panel
+        # 使用滚动区域避免窗口较小时控件被挤压
+        scroll_area = QScrollArea()
+        scroll_area.setWidgetResizable(True)
+        scroll_area.setFrameShape(QFrame.NoFrame)
+        scroll_area.setWidget(panel)
+        scroll_area.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Expanding)
+        
+        return scroll_area
         
     def create_right_panel(self) -> QWidget:
         """创建右侧结果面板"""

@@ -8,7 +8,7 @@ from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QListWidget,
                             QListWidgetItem, QPushButton, QLabel, QCheckBox,
                             QMessageBox, QFileDialog, QInputDialog, QTextEdit,
                             QSplitter, QGroupBox, QTableWidget, QTableWidgetItem,
-                            QHeaderView)
+                            QHeaderView, QSizePolicy)
 from PyQt5.QtCore import Qt, pyqtSignal
 from PyQt5.QtGui import QFont
 
@@ -30,6 +30,7 @@ class DictionaryManagerWidget(QWidget):
         """初始化界面"""
         main_layout = QVBoxLayout(self)
         main_layout.setContentsMargins(5, 5, 5, 5)
+        main_layout.setSpacing(8)
         
         # 创建分割器
         splitter = QSplitter(Qt.Horizontal)
@@ -40,7 +41,8 @@ class DictionaryManagerWidget(QWidget):
         dict_layout = QVBoxLayout(dict_group)
         
         self.dict_list = QListWidget()
-        self.dict_list.setMaximumHeight(150)
+        self.dict_list.setMinimumHeight(160)
+        self.dict_list.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.dict_list.itemChanged.connect(self.on_item_changed)
         dict_layout.addWidget(self.dict_list)
         
@@ -76,7 +78,8 @@ class DictionaryManagerWidget(QWidget):
         self.preview_table.setColumnCount(2)
         self.preview_table.setHorizontalHeaderLabels(["用户名", "密码"])
         self.preview_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.preview_table.setMaximumHeight(150)
+        self.preview_table.setMinimumHeight(180)
+        self.preview_table.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.preview_table.setAlternatingRowColors(True)
         preview_layout.addWidget(self.preview_table)
         
@@ -101,9 +104,15 @@ class DictionaryManagerWidget(QWidget):
             dict_name = dict_info['name']
             word_count = dict_info['word_count']
             dict_type = dict_info['type']
+            category = dict_info.get('category', 'combo')
             
             type_indicator = "🏠" if dict_type == "builtin" else ("📁" if dict_type == "file" else "✏️")
-            checkbox = QCheckBox(f"{type_indicator} {dict_name} ({word_count}条)")
+            category_label = {
+                "username": "[用户名]",
+                "password": "[密码]",
+                "combo": "[组合]"
+            }.get(category, "[组合]")
+            checkbox = QCheckBox(f"{type_indicator} {category_label} {dict_name} ({word_count}条)")
             checkbox.setChecked(dict_info['is_active'])
             
             # 存储字典ID
@@ -150,18 +159,16 @@ class DictionaryManagerWidget(QWidget):
         if not self.selected_dict_ids:
             return
             
-        # 获取第一个选中字典的内容进行预览
+        # 获取第一个选中字典的内容进行预览（显示全部）
         first_dict_id = self.selected_dict_ids[0]
-        words = self.dict_manager.get_dictionary_words(first_dict_id, limit=10)  # 只显示前10条
+        words = self.dict_manager.get_dictionary_words(first_dict_id)
         
         self.preview_table.setRowCount(len(words))
         for row, (username, password) in enumerate(words):
-            self.preview_table.setItem(row, 0, QTableWidgetItem(username))
-            # 密码显示为星号，但保留原始值
-            password_display = "*" * len(password) if password else "(空)"
-            password_item = QTableWidgetItem(password_display)
-            password_item.setToolTip(f"实际密码: {password}")  # 悬停时显示实际密码
-            self.preview_table.setItem(row, 1, password_item)
+            username_display = username if username else "(空)"
+            password_display = password if password else "(空)"
+            self.preview_table.setItem(row, 0, QTableWidgetItem(username_display))
+            self.preview_table.setItem(row, 1, QTableWidgetItem(password_display))
         
     def import_dictionary(self):
         """导入字典"""
@@ -231,7 +238,6 @@ class DictionaryManagerWidget(QWidget):
     def get_selected_credentials(self) -> list:
         """获取选中字典的所有凭证"""
         if not self.selected_dict_ids:
-            # 如果没有选择，返回默认的弱口令字典
-            return [("admin", "admin"), ("root", "root"), ("admin", "password")]
+            return self.dict_manager.build_credentials()
             
-        return self.dict_manager.get_active_dictionaries_words()
+        return self.dict_manager.build_credentials(self.selected_dict_ids)

@@ -7,7 +7,7 @@
 from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLineEdit, 
                             QPushButton, QListWidget, QListWidgetItem, QLabel,
                             QComboBox, QSpinBox, QMessageBox, QInputDialog,
-                            QFileDialog, QTextEdit, QCheckBox)
+                            QFileDialog, QTextEdit, QCheckBox, QSizePolicy)
 from PyQt5.QtCore import Qt, pyqtSignal
 from PyQt5.QtGui import QFont
 import re
@@ -27,6 +27,7 @@ class TargetInputWidget(QWidget):
         """初始化界面"""
         layout = QVBoxLayout(self)
         layout.setContentsMargins(5, 5, 5, 5)
+        layout.setSpacing(8)
         
         # 单个目标输入区域
         self.create_single_target_input(layout)
@@ -105,7 +106,7 @@ class TargetInputWidget(QWidget):
         
         # 批量输入文本框
         self.batch_input = QTextEdit()
-        self.batch_input.setMaximumHeight(100)
+        self.batch_input.setMinimumHeight(120)
         self.batch_input.setPlaceholderText(
             "每行一个目标，格式：\\n"
             "IP地址或域名\\n"
@@ -143,7 +144,8 @@ class TargetInputWidget(QWidget):
         
         # 目标列表
         self.target_list = QListWidget()
-        self.target_list.setMaximumHeight(150)
+        self.target_list.setMinimumHeight(200)
+        self.target_list.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         parent_layout.addWidget(self.target_list)
         
     def create_control_buttons(self, parent_layout):
