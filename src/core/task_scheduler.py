@@ -242,7 +242,10 @@ class TaskScheduler:
         
         # 获取字典词条
         dict_manager = DictionaryManager()
-        credentials = dict_manager.build_credentials(dictionary_ids if dictionary_ids else None)
+        credentials = dict_manager.build_credentials(
+            dictionary_ids if dictionary_ids else None,
+            protocol_name
+        )
             
         if not credentials:
             raise ValueError("没有可用的字典词条")
@@ -268,16 +271,26 @@ class TaskScheduler:
         targets = config['targets']  # [{'protocol': 'SSH', 'target': '192.168.1.1', 'port': 22}, ...]
         dictionary_ids = config.get('dictionary_ids', [])
         
-        # 获取字典词条
+        # 获取字典词条（按协议缓存，减少组合量）
         dict_manager = DictionaryManager()
-        credentials = dict_manager.build_credentials(dictionary_ids if dictionary_ids else None)
-            
-        if not credentials:
-            raise ValueError("没有可用的字典词条")
-            
-        # 设置任务总数
-        task.total = len(targets) * len(credentials)
+        credential_cache: Dict[str, List[tuple]] = {}
+        
+        def get_credentials(proto: str) -> List[tuple]:
+            key = (proto or "").upper()
+            if key not in credential_cache:
+                credential_cache[key] = dict_manager.build_credentials(
+                    dictionary_ids if dictionary_ids else None,
+                    proto
+                )
+            return credential_cache[key]
+        
+        # 预估总任务数
         task.current = 0
+        total_est = 0
+        for target_info in targets:
+            proto = target_info.get('protocol')
+            total_est += len(get_credentials(proto))
+        task.total = total_est
         
         all_results = []
         
@@ -286,6 +299,7 @@ class TaskScheduler:
                 protocol_name = target_info['protocol']
                 target = target_info['target']
                 port = target_info.get('port')
+                credentials = get_credentials(protocol_name)
                 
                 # 创建协议处理器
                 protocol_handler = protocol_manager.create_protocol(protocol_name, target, port)

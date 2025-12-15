@@ -14,8 +14,14 @@ from datetime import datetime
 class DictionaryManager:
     """字典管理器"""
     
-    DEFAULT_USERNAME_DICT = "常用用户名"
     DEFAULT_PASSWORD_DICT = "常用密码"
+    USERNAME_DICT_NAMES = {
+        "SSH": "SSH常用用户名",
+        "MYSQL": "MySQL常用用户名",
+        "FTP": "FTP常用用户名",
+        "REDIS": "Redis常用用户名",
+        "TELNET": "Telnet常用用户名"
+    }
     
     def __init__(self, data_dir: str = "dictionaries"):
         """
@@ -82,21 +88,24 @@ class DictionaryManager:
         """加载内置字典（用户名/密码分离）"""
         # 清理旧版单一弱口令字典
         self._remove_legacy_builtin("弱口令字典")
+        self._remove_legacy_builtin("常用用户名")
         
         # 同步内置用户名/密码字典
-        username_words = [(u, "") for u in self._get_builtin_usernames()]
+        username_map = self._get_builtin_username_map()
+        for proto, dict_name in self.USERNAME_DICT_NAMES.items():
+            users = username_map.get(proto, [])
+            username_words = [(u, "") for u in users]
+            self._upsert_builtin_dictionary(
+                dict_name,
+                f"{proto}常用弱口令用户名",
+                "username",
+                username_words
+            )
+        
         password_words = [("", p) for p in self._get_builtin_passwords()]
-        
-        self._upsert_builtin_dictionary(
-            self.DEFAULT_USERNAME_DICT,
-            "内置常用弱口令用户名",
-            "username",
-            username_words
-        )
-        
         self._upsert_builtin_dictionary(
             self.DEFAULT_PASSWORD_DICT,
-            "内置常用弱口令密码",
+            "内置常用弱口令密码（100条）",
             "password",
             password_words
         )
@@ -152,30 +161,62 @@ class DictionaryManager:
         conn.commit()
         conn.close()
     
-    def _get_builtin_usernames(self) -> List[str]:
-        """内置常用弱口令用户名列表"""
-        usernames = [
-            "root", "admin", "administrator", "user", "test", "guest",
-            "ftp", "www", "mysql", "oracle", "postgres", "sa", "ubuntu",
-            "pi", "nagios", "git", "www-data", "support", "operator",
-            "backup", "dev", "db", "mail", "web", "tomcat", "jboss",
-            "apache", "nginx", "iis", "ftpuser", "monitor", "superuser",
-            "system", "default", "public", "demo"
-        ]
-        # 去重并保持顺序
-        return list(dict.fromkeys(usernames))
+    def _get_builtin_username_map(self) -> Dict[str, List[str]]:
+        """内置协议对应的常用用户名列表"""
+        return {
+            "SSH": [
+                "root", "admin", "ubuntu", "ec2-user", "centos", "oracle", "postgres",
+                "git", "www", "user", "test", "guest", "deploy", "support", "operator",
+                "backup", "devops", "sysadmin", "pi", "monitor", "service"
+            ],
+            "MYSQL": [
+                "root", "mysql", "admin", "dba", "user", "test", "readonly",
+                "replica", "report", "backup", "monitor"
+            ],
+            "FTP": [
+                "ftp", "anonymous", "admin", "test", "user", "guest", "backup",
+                "upload", "www", "web", "data", "public"
+            ],
+            "REDIS": [
+                "default", "redis", "root", "admin", "user", "test", "cache",
+                "monitor"
+            ],
+            "TELNET": [
+                "admin", "root", "user", "guest", "support", "cisco", "huawei",
+                "zte", "telecom", "operator", "service"
+            ]
+        }
+    
+    def _get_builtin_usernames(self, protocol: Optional[str] = None) -> List[str]:
+        """获取指定协议或通用的常用用户名列表"""
+        mapping = self._get_builtin_username_map()
+        if protocol:
+            proto = protocol.upper()
+            if proto in mapping:
+                return mapping[proto]
+        
+        merged: List[str] = []
+        seen = set()
+        for users in mapping.values():
+            for u in users:
+                if u not in seen:
+                    seen.add(u)
+                    merged.append(u)
+        return merged
     
     def _get_builtin_passwords(self) -> List[str]:
-        """内置常用弱口令密码列表"""
+        """内置常用弱口令密码列表（约100条）"""
         passwords = [
-            "", "123456", "password", "123456789", "12345678", "admin", "root",
-            "123123", "111111", "1234567", "12345", "1234", "000000", "abc123",
-            "password1", "welcome", "qwerty", "qwerty123", "1qaz2wsx", "1q2w3e4r",
-            "654321", "666666", "888888", "iloveyou", "dragon", "monkey",
-            "letmein", "login", "pass", "user", "test", "mysql", "oracle",
-            "123qwe", "qwe123", "administrator", "root123", "system", "guest",
-            "ftp", "sa", "Cisco", "cisco", "default", "toor", "admin123",
-            "Passw0rd", "P@ssw0rd"
+            "", "123456", "password", "123456789", "12345678", "12345", "111111", "1234567", "123123", "qwerty",
+            "abc123", "1234", "1234567890", "000000", "iloveyou", "1q2w3e4r", "1q2w3e4r5t", "qwerty123", "123321", "654321",
+            "666666", "7777777", "888888", "987654321", "87654321", "dragon", "monkey", "letmein", "football", "baseball",
+            "welcome", "login", "admin", "root", "pass", "password1", "password123", "admin123", "root123", "123qwe",
+            "qwe123", "1qaz2wsx", "zaq12wsx", "1qazxsw2", "qazwsx", "qazwsxedc", "asdfgh", "zxcvbn", "qwertyuiop", "poiuytrewq",
+            "mynoob", "shadow", "master", "superman", "batman", "trustno1", "starwars", "whatever", "sunshine", "lovely",
+            "princess", "flower", "hottie", "cheese", "charlie", "donald", "aa123456", "abc@123", "admin@123", "welcome1",
+            "passw0rd", "P@ssw0rd", "Passw0rd", "P@ssword", "Password1", "Password123", "summer", "winter", "spring", "autumn",
+            "q1w2e3r4", "1q2w3e", "1q2w3e4r5t6y", "121212", "112233", "102030", "123abc", "abc123456", "abcd1234", "abcd123",
+            "server", "backup", "support", "guest", "user", "test", "mysql", "oracle", "default", "toor"
         ]
         return list(dict.fromkeys(passwords))
     
@@ -218,7 +259,8 @@ class DictionaryManager:
                 passwords.append(password)
         return passwords
     
-    def build_credentials(self, dictionary_ids: Optional[List[int]] = None) -> List[Tuple[str, str]]:
+    def build_credentials(self, dictionary_ids: Optional[List[int]] = None,
+                          protocol: Optional[str] = None) -> List[Tuple[str, str]]:
         """
         根据选中的（或激活的）字典构建用户名/密码组合。
         支持用户名字典、密码字典、组合字典的混合；若缺少用户名或密码字典则回退到内置默认列表。
@@ -266,7 +308,7 @@ class DictionaryManager:
         
         # 回退默认用户名/密码
         if not usernames:
-            usernames = self._get_builtin_usernames()
+            usernames = self._get_builtin_usernames(protocol)
         if not passwords:
             passwords = self._get_builtin_passwords()
         
